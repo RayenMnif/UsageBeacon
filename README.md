@@ -15,25 +15,21 @@ UsageBeacon reads the logs that Claude Code, Codex, OpenCode, Gemini CLI, Copilo
 
 ## Install
 
-You need [Node.js](https://nodejs.org) 22.15 or newer. UsageBeacon is not on npm yet, so install it from this repository:
+You need [Node.js](https://nodejs.org) 22.15 or newer. Run it without installing:
 
 ```sh
-git clone https://github.com/RayenMnif/usagebeacon.git
-cd usagebeacon
-npm install
-npm run build
-npm install -g .
+npx usagebeacon
 ```
 
-Then run it from any folder:
+Or install it, and then run `usagebeacon` from any folder:
 
 ```sh
-usagebeacon
+npm install -g usagebeacon
 ```
 
 It finds your agents by itself and opens the dashboard at `http://127.0.0.1:4870`, or on the next free port. There is nothing to set up.
 
-To look around first, `npm run demo` opens the same dashboard with made-up data (this needs Node.js 22.18).
+To look around with made-up data first, see [Development](#development).
 
 ## Why use it
 
@@ -218,7 +214,7 @@ Agents with their own folder setting, such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME
 
 ## Known limits
 
-- It has been tested on Linux. macOS and Windows paths are built in but have not been tried on real machines.
+- The tests run on Linux, macOS and Windows, but real agent logs have only been read on Linux. If an agent is missing on your computer, please [open an issue](https://github.com/RayenMnif/usagebeacon/issues).
 - Usage from before an agent's oldest log cannot be recovered. Run UsageBeacon now and then, so it reads logs before they are deleted.
 - A worktree that was removed before it was first read is shown as its own project.
 - The link between agents that start each other is worked out from times and folders, because most logs do not record it.

@@ -166,8 +166,8 @@ export function projectRoot(dir: string, home: string): string {
     for (let d = clean; d !== home && d !== path.dirname(d); d = path.dirname(d))
       if (exists(path.join(d, '.git'))) {
         root = d
-        // In a linked worktree .git is a file that points into the main repository.
-        try { root = /^gitdir: (.+?)[/\\]\.git[/\\]worktrees[/\\]/.exec(fs.readFileSync(path.join(d, '.git'), 'utf8'))?.[1] ?? d } catch {}
+        // In a linked worktree .git is a file that points into the main repository, with forward slashes on Windows and sometimes a relative path.
+        try { root = path.resolve(d, /^gitdir: (.+?)[/\\]\.git[/\\]worktrees[/\\]/.exec(fs.readFileSync(path.join(d, '.git'), 'utf8'))?.[1] ?? '') } catch {}
         break
       }
     projectRoots.set(clean, root)

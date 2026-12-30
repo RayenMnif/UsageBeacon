@@ -12,6 +12,7 @@ import { writeDemo } from './demo.ts'
 import { claudeFile, claudeRow, lines, writers } from './logs.ts'
 import { calls, DAY, openApp, tempHome, totalOf } from './setup.ts'
 
+const windows = process.platform === 'win32'
 const root = fileURLToPath(new URL('..', import.meta.url)), bin = path.join(root, 'dist/bin.js')
 assert.ok(fs.existsSync(bin), 'Run "npm run build" first: these tests use the built files.')
 const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -19,9 +20,9 @@ const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const envOf = (home: string) => ({ PATH: process.env.PATH, HOME: home, USERPROFILE: home, LANG: 'C.UTF-8', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }) })
 const cli = (home: string, ...args: string[]) => spawnSync(process.execPath, [bin, ...args], { env: envOf(home), cwd: home, encoding: 'utf8' })
 const recent = (n: number) => calls(n, i => ({ ts: Date.now() - (n - i) * 36e5 }))
-/** fetch() does not allow setting the Host header. */
+/** fetch() does not allow setting the Host header. A new connection each time, because one kept open can expire while a command runs. */
 const request = (url: string, o: http.RequestOptions = {}, body?: string) => new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
-  http.request(url, o, res => { let text = ''; res.setEncoding('utf8').on('data', d => { text += d }).on('end', () => resolve({ status: res.statusCode!, body: text, headers: res.headers })) }).on('error', reject).end(body)
+  http.request(url, { agent: false, ...o }, res => { let text = ''; res.setEncoding('utf8').on('data', d => { text += d }).on('end', () => resolve({ status: res.statusCode!, body: text, headers: res.headers })) }).on('error', reject).end(body)
 })
 
 test('dashboard, terminal view and JSON show the same numbers', async () => {
@@ -166,7 +167,7 @@ test('command line: export, import and forget', () => {
   assert.equal(totals(), 0)
 })
 
-test('command line: the dashboard starts, answers and stops', { skip: process.platform === 'win32' && 'Windows has no SIGTERM handler' }, async () => {
+test('command line: the dashboard starts, answers and stops', async () => {
   const home = tempHome()
   writers.codex(home, recent(2))
   const child = spawn(process.execPath, [bin, '--offline', '--no-browser'], { env: envOf(home), cwd: home })
@@ -179,12 +180,14 @@ test('command line: the dashboard starts, answers and stops', { skip: process.pl
   assert.match(await (await fetch(url)).text(), /<title>UsageBeacon/)
   const stopped = new Promise(r => child.removeAllListeners('exit').on('exit', r))
   child.kill('SIGTERM')
-  assert.equal(await stopped, 0)
+  const code = await stopped
+  // Windows ends a process without telling it.
+  if (!windows) assert.equal(code, 0)
 })
 
-test('the packed npm package installs and runs on its own', { skip: process.platform === 'win32' && 'npm needs a shell there' }, () => {
+test('the packed npm package installs and runs on its own', () => {
   const dir = tempHome(), home = tempHome(), list = recent(2)
-  const npm = (...args: string[]) => execFileSync('npm', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  const npm = (...args: string[]) => execFileSync('npm', args, { cwd: root, shell: windows, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   // npm 12 returns an object keyed by package name, older versions a list.
   const [pack] = Object.values<any>(JSON.parse(npm('pack', '--json', '--ignore-scripts', '--pack-destination', dir)))
   const names: string[] = pack.files.map((f: { path: string }) => f.path)
@@ -194,7 +197,7 @@ test('the packed npm package installs and runs on its own', { skip: process.plat
   npm('install', path.join(dir, pack.filename), '--prefix', dir, '--offline', '--no-audit', '--no-fund', '--cache', path.join(dir, 'cache'))
   assert.deepEqual(fs.readdirSync(path.join(dir, 'node_modules')).filter(f => !f.startsWith('.')), ['usagebeacon'], 'no dependencies')
   writers.claude(home, list)
-  const installed = path.join(dir, 'node_modules/.bin/usagebeacon'), run = (...args: string[]) => spawnSync(installed, args, { env: envOf(home), cwd: home, encoding: 'utf8' })
+  const installed = path.join(dir, `node_modules/.bin/usagebeacon${windows ? '.cmd' : ''}`), run = (...args: string[]) => spawnSync(installed, args, { env: envOf(home), cwd: home, shell: windows, encoding: 'utf8' })
   assert.equal(run('--version').stdout.trim(), version)
   const json = run('--offline', '--json')
   assert.equal(json.stderr, '')

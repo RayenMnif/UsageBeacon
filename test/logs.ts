@@ -26,8 +26,9 @@ const cr = (c: Call) => c.cacheRead ?? 0, cw = (c: Call) => c.cacheWrite ?? 0, p
 function database(file: string, schema: string, fill: (insert: (table: string, row: Record<string, unknown>) => void) => void) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
-  db.exec(schema)
+  db.exec(`${schema}; BEGIN`)
   fill((table, row) => { db.prepare(`INSERT OR REPLACE INTO ${table} (${Object.keys(row).join()}) VALUES (${Object.keys(row).map(() => '?').join()})`).run(...Object.values(row) as any[]) })
+  db.exec('COMMIT')
   db.close()
 }
 
@@ -84,7 +85,7 @@ export function encode(fields: [field: number, value: number | string | Buffer][
 }
 
 export const writers: Record<string, Writer> = {
-  claude: (home, calls) => { for (const c of calls) lines(claudeFile(home, c.project, c.session), [{ type: 'user', sessionId: c.session, cwd: c.project, timestamp: iso(c.ts - 1), message: { role: 'user', content: 'synthetic' } }, claudeRow(c)]) },
+  claude: (home, calls) => { for (const [file, list] of Object.entries(Object.groupBy(calls, c => claudeFile(home, c.project, c.session)))) lines(file, list!.flatMap(c => [{ type: 'user', sessionId: c.session, cwd: c.project, timestamp: iso(c.ts - 1), message: { role: 'user', content: 'synthetic' } }, claudeRow(c)])) },
   codex: (home, calls) => { for (const [id, list] of sessions(calls)) lines(codexFile(home, id, list[0].ts), [...codexHead(list[0]), ...codexCounts(list)]) },
   opencode: (home, calls) => openCodeDb(path.join(home, '.local/share/opencode/opencode.db'), calls),
   kilo: (home, calls) => openCodeDb(path.join(home, '.local/share/kilo/kilo.db'), calls),

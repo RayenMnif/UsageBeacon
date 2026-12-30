@@ -64,13 +64,15 @@ export class Store {
   status: AgentStatus[] = []
   private ctx: Omit<Context, 'projects'>
   private adapters: Adapter[]
+  /** When the open transaction of readSource began, 0 when there is none. */
+  private since = 0
   constructor(file: string, ctx: Omit<Context, 'projects'>, adapters: Adapter[] = allAdapters) {
     this.ctx = ctx
     this.adapters = adapters
     // Project paths are private, so only the owner may read the database.
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
     this.db = new DatabaseSync(file, { timeout: 30_000 })
-    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; ${SCHEMA}`)
+    this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -65536; ${SCHEMA}`)
     fs.chmodSync(file, 0o600)
   }
   close() { this.db.close() }
@@ -108,6 +110,7 @@ export class Store {
             changed = true
           } catch (e) { s.errors.push({ path: source.path, message: (e as Error).message }) }
         }
+        this.commit()
         // A file that is gone keeps its usage. One that still exists was superseded by a better source.
         for (const file of known.keys()) {
           if (listed.has(file) || file.startsWith(MACHINE)) continue
@@ -131,13 +134,23 @@ export class Store {
     this.db.prepare('DELETE FROM events WHERE file = ?').run(file)
   }
 
+  private commit() {
+    if (!this.since) return
+    this.since = 0
+    try { this.db.exec('COMMIT') } catch (e) { try { this.db.exec('ROLLBACK') } catch {} throw e }
+  }
+  /**
+   * Reads one file into a transaction that files share for up to a second. Call ids are random, so saving
+   * after each file would rewrite most of the index each time, which takes minutes on a slow disk.
+   */
   private async readSource(adapter: Adapter, { path: file, mode }: Source, sig: string, ctx: Context) {
     const db = this.db
     // The lock covers the read as well, so two running copies never both append the same lines.
-    db.exec('BEGIN IMMEDIATE')
+    if (!this.since) { db.exec('BEGIN IMMEDIATE'); this.since = Date.now() }
+    db.exec('SAVEPOINT file')
     try {
       const old: any = db.prepare('SELECT * FROM files WHERE agent = ? AND path = ?').get(adapter.id, file)
-      if (old?.sig === sig && old.version === ADAPTER_VERSION) { db.exec('ROLLBACK'); return }
+      if (old?.sig === sig && old.version === ADAPTER_VERSION) return void db.exec('RELEASE file')
       const current = old?.version === ADAPTER_VERSION
       const resume = current && (mode === 'upsert' || (mode === 'append' && old.offset > 0 && fs.statSync(file).size >= old.offset && tailHash(file, old.offset) === old.tail))
       const id: number = old?.id ?? Number(db.prepare(`INSERT INTO files (path, agent, sig, offset, state, version) VALUES (?, ?, '', 0, '{}', 0)`).run(file, adapter.id).lastInsertRowid)
@@ -158,8 +171,12 @@ export class Store {
       await adapter.read(reader)
       db.prepare('UPDATE files SET sig = ?, offset = ?, tail = ?, state = ?, version = ?, bad = ?, merged = ? WHERE id = ?')
         .run(sig, offset, mode === 'append' ? tailHash(file, offset) : null, JSON.stringify(reader.state), ADAPTER_VERSION, bad, mode === 'upsert' ? 0 : (resume ? old.merged : 0) + emitted - (rows() - before), id)
-      db.exec('COMMIT')
-    } catch (e) { db.exec('ROLLBACK'); throw e }
+      db.exec('RELEASE file')
+    } catch (e) {
+      // SQLite may have undone the whole transaction already, when the disk is full for one.
+      try { db.exec('ROLLBACK TO file; RELEASE file') } catch { this.since = 0 }
+      throw e
+    } finally { if (Date.now() - this.since > 1000) this.commit() }
   }
 
   private writer(file: number, agent: string) {

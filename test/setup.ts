@@ -13,7 +13,7 @@ after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true 
 
 /** An empty folder that stands in for a home folder, removed after the tests of the file. */
 export function tempHome(): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'usagebeacon-test-')))
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'usagebeacon-test-')))
   made.push(dir)
   return dir
 }
