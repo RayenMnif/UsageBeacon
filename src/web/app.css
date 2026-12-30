@@ -303,7 +303,7 @@ main { max-width: 1520px; padding: 8px 24px 64px; margin: 0 auto }
 .plain { display: grid; gap: 6px }
 
 /* Tables */
-.scroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+.scroll { container-type: inline-size; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent }
 .cell > .scroll { margin: 0 -20px -20px }
 .cell > header + .scroll { border-top: 1px solid var(--line) }
 .data { width: 100%; border-collapse: collapse; font-size: 13px }
@@ -321,6 +321,8 @@ main { max-width: 1520px; padding: 8px 24px 64px; margin: 0 auto }
 /* The arrow hangs in the space between columns, so it takes no width. */
 .data .num button { position: relative }
 .data .num .icon { position: absolute; right: 100% }
+@container (max-width: 1230px) { .data .meter i { display: none } }
+@container (max-width: 1130px) { .data .extra { display: none } .data :is(th, td) { padding: 0 7px } }
 /* The name stays in view when a table is wider than its panel. */
 .data th:first-child { position: sticky; left: 0; z-index: 1; background: var(--panel) }
 .data tbody tr:hover > * { background: color-mix(in srgb, var(--sunk) 45%, var(--panel)) }

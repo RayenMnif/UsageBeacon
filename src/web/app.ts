@@ -122,18 +122,18 @@ function empty(r: Report) {
       !any && link('See where UsageBeacon looked', { page: 'settings', tab: 'sources' }, 'button')))
 }
 
-interface Col<T> { id: string; label: string; num?: boolean; hint?: string; cell: (r: T) => Node | string; by?: (r: T) => number | string }
+interface Col<T> { id: string; label: string; num?: boolean; /** Left out where the panel is narrow. */ extra?: boolean; hint?: string; cell: (r: T) => Node | string; by?: (r: T) => number | string }
 const sorts = new Map<string, { id: string; asc: boolean }>()
 function table<T>(name: string, cols: Col<T>[], rows: T[], o: { sort?: { id: string; asc: boolean }; onSort?: (id: string) => void } = {}) {
-  const box = h('div', { class: 'scroll' })
+  const box = h('div', { class: 'scroll' }), cls = (c: Col<T>) => `${c.num ? 'num' : ''} ${c.extra ? 'extra' : ''}`
   const draw = () => {
     const sort = o.sort ?? sorts.get(name), col = !o.sort && sort ? cols.find(c => c.id === sort.id) : undefined
     const list = col?.by ? [...rows].sort((a, b) => { const x = col.by!(a), y = col.by!(b); return (x < y ? -1 : x > y ? 1 : 0) * (sort!.asc ? 1 : -1) }) : rows
     swap(box, h('table', { class: 'data' },
-      h('thead', null, h('tr', null, cols.map(c => h('th', { class: c.num ? 'num' : '', scope: 'col', 'aria-sort': sort?.id === c.id ? (sort.asc ? 'ascending' : 'descending') : undefined },
+      h('thead', null, h('tr', null, cols.map(c => h('th', { class: cls(c), scope: 'col', 'aria-sort': sort?.id === c.id ? (sort.asc ? 'ascending' : 'descending') : undefined },
         hint(c.by ? h('button', { type: 'button', onclick: () => { if (o.onSort) return o.onSort(c.id); const s = sorts.get(name); sorts.set(name, { id: c.id, asc: s?.id === c.id ? !s.asc : typeof c.by!(rows[0]) === 'string' }); draw() } }, c.label, icon('down')) : h('span', null, c.label), c.hint))))),
       h('tbody', null, list.map(r => {
-        const row = h('tr', null, cols.map((c, i) => h(i ? 'td' : 'th', { class: c.num ? 'num' : '', scope: i ? undefined : 'row' }, c.cell(r)))), to = row.querySelector<HTMLAnchorElement>('th a')
+        const row = h('tr', null, cols.map((c, i) => h(i ? 'td' : 'th', { class: cls(c), scope: i ? undefined : 'row' }, c.cell(r)))), to = row.querySelector<HTMLAnchorElement>('th a')
         // The link is what a keyboard reaches. A mouse may use the whole row.
         if (to) { row.className = 'go'; row.addEventListener('click', e => { if (!(e.target as Element).closest('a, button') && !getSelection()!.toString()) to.click() }) }
         return row
@@ -199,7 +199,7 @@ const small = (r: Report, label: string, c: string, value: (t: Totals) => number
 /* Pages */
 const compared = (r: Report) => (r.previous ? `Compared with the ${r.range.days === 1 ? 'day' : `${n0(r.range.days)} days`} before` : '')
 function kpis(r: Report) {
-  const t = r.totals, p = r.previous, found = r.meta.agents.filter(a => a.detected).length, from = (fmt: (n: number) => string, now: number, before?: number) => { const c = fmtChange(now, p && before); return c && hint(h('span', null, h('b', null, c), before ? ` from ${fmt(before)}` : ''), compared(r)) }
+  const t = r.totals, p = r.previous, found = r.meta.agents.filter(a => a.quality).length, from = (fmt: (n: number) => string, now: number, before?: number) => { const c = fmtChange(now, p && before); return c && hint(h('span', null, h('b', null, c), before ? ` from ${fmt(before)}` : ''), compared(r)) }
   const list: [Metric, string, Child][] = [
     ['tokens', fmtTokens(t.total), from(fmtTokens, t.total, p?.total)], ['cost', t.total && t.unpriced >= t.total ? 'No price' : fmtCost(t.cost), from(fmtCost, t.cost, p?.cost) || 'At API prices, not a bill'],
     ['sessions', n0(t.sessions), from(n0, t.sessions, p?.sessions)], ['calls', fmtCount(t.calls), from(fmtCount, t.calls, p?.calls)], ['agents', n0(r.agents.length), found > 0 && `of ${found} found here`],
@@ -255,14 +255,14 @@ function overview(r: Report) {
 const common = (kind: Kind): Col<Row>[] => [
   { id: 'total', label: 'Tokens', num: true, by: r => r.total, cell: r => exact(r.total) },
   { id: 'share', label: 'Share', num: true, by: r => r.share, cell: r => meter(r.share, fmtPct(r.share), color(kind, r.id)) },
-  { id: 'change', label: 'Change', num: true, hint: 'Against the period of equal length just before. Empty when the records do not go back that far.', by: r => (r.previous === null ? -1 : r.previous ? r.total / r.previous : Infinity), cell: r => fmtChange(r.total, r.previous) },
+  { id: 'change', label: 'Change', num: true, hint: 'Against the period of equal length just before.', by: r => (r.previous === null ? -1 : r.previous ? r.total / r.previous : Infinity), cell: r => fmtChange(r.total, r.previous) },
   { id: 'cost', label: 'Estimated cost', num: true, hint: 'At public API prices. Not a bill.', by: r => r.cost, cell: r => cost(r) },
   { id: 'sessions', label: 'Sessions', num: true, by: r => r.sessions, cell: r => n0(r.sessions) },
   { id: 'per', label: 'Per session', num: true, hint: 'Tokens per session', by: r => r.total / r.sessions, cell: r => fmtTokens(r.total / r.sessions) },
   { id: 'cache', label: 'From cache', num: true, hint: 'Share of prompt tokens read from cache', by: r => hitRate(r) ?? -1, cell: r => { const x = hitRate(r); return x === null ? '' : fmtPct(x) } },
   { id: 'expired', label: 'Cache misses', num: true, hint: 'Estimated cost of prompts sent again because the cache expired during a pause', by: r => r.expiredCost, cell: r => (r.expired ? withTip(h('span', null, r.expiredCost ? fmtCost(r.expiredCost) : plural(r.expired, 'miss', 'misses')), () => [`${plural(r.expired, 'expired cache')}, ${fmtTokens(r.expiredTokens)} tokens sent again`]) : h('span', { class: 'muted' }, 'None')) },
 ]
-const trendCol = (kind: Kind): Col<Row> => ({ id: 'trend', label: 'Trend', cell: x => spark(x.trend, color(kind, x.id)) })
+const trendCol = (kind: Kind): Col<Row> => ({ id: 'trend', label: 'Trend', extra: true, cell: x => spark(x.trend, color(kind, x.id)) })
 const byAgents = (r: Report): Col<Row> => ({ id: 'agents', label: 'Agents', cell: x => mix('agent', x.agents, label(r, 'agents')) })
 /** The same rows by three measures, so a cheap one that is used a lot does not look like an expensive one. */
 function shares(r: Report, kind: Kind) {
@@ -275,7 +275,7 @@ const rates = (rows: Row[], kind: Kind) => ranked(rows.map(x => ({ x, rate: x.co
 /** The page about one kind of thing: its chart, its table, then what is special about it. */
 const kindPage = (r: Report, kind: Kind, cols: Col<Row>[], ...rest: Child[]) => (!r.totals.total ? [empty(r)] : [
   r.series.length > 1 && block('', mainChart(r, kind)),
-  block('', table(kind, [{ id: 'name', label: PAGES[state.page].slice(0, -1), by: x => x.label.toLowerCase(), cell: x => named(kind, x) }, trendCol(kind), ...common(kind), ...cols], rowsOf(r, kind))), rest])
+  block('', table(kind, [{ id: 'name', label: PAGES[state.page].slice(0, -1), by: x => x.label.toLowerCase(), cell: x => named(kind, x) }, trendCol(kind), ...common(kind).filter(c => c.id !== 'change' || r.previous), ...cols], rowsOf(r, kind))), rest])
 
 function agentsPage(r: Report) {
   const models = r.models.slice(0, 8)
@@ -388,7 +388,7 @@ function settingsPage(r: Report) {
 }
 function generalTab(r: Report) {
   const row = (title: string, note: string, value: Child) => h('div', { class: 'row' }, h('div', null, h('h3', null, title), h('p', { class: 'note' }, note)), h('div', null, value))
-  const agents = r.meta.agents.filter(a => a.capabilities.tokens !== 'none'), found = agents.filter(a => a.detected).length, config = h('code', null, tilde(r.meta.configFile, r.meta.home))
+  const agents = r.meta.agents.filter(a => a.capabilities.tokens !== 'none'), found = agents.filter(a => a.quality).length, config = h('code', null, tilde(r.meta.configFile, r.meta.home))
   return block('rows', row('Theme', 'Saved in this browser.', themeChoice(false)),
     row('Agents found', `${found} of ${agents.length} supported agents have records on this computer.`, link('See the files', { page: 'settings', tab: 'sources' })),
     row('On record', 'UsageBeacon keeps its own count, so usage stays here after an agent deletes its logs.', r.range.first ? `Since ${longDay(r.range.first)}` : 'Nothing yet'),
