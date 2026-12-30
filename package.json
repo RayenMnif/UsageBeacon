@@ -1,0 +1,28 @@
+{
+  "name": "usagebeacon",
+  "version": "0.1.0",
+  "description": "Local-first token and cost analytics for AI coding agents. One dashboard and one TUI for Claude Code, Codex, OpenCode, Gemini CLI, Copilot CLI and 19 more.",
+  "type": "module",
+  "bin": { "usagebeacon": "dist/bin.js" },
+  "files": ["dist", "THIRD_PARTY_NOTICES.md"],
+  "engines": { "node": ">=22.15" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "pricing": "node scripts/update-pricing.mjs --history .price-snapshots",
+    "test": "npm run typecheck && npm run build && node --disable-warning=ExperimentalWarning --test --test-reporter=spec \"test/*.test.ts\"",
+    "demo": "npm run build --silent && node --disable-warning=ExperimentalWarning scripts/demo.mjs",
+    "accuracy": "node --disable-warning=ExperimentalWarning --test --test-reporter=spec test/accuracy.test.ts",
+    "prepack": "npm run build"
+  },
+  "keywords": ["ai", "coding-agent", "tokens", "usage", "cost", "analytics", "claude-code", "codex", "opencode", "gemini-cli", "copilot", "dashboard", "tui", "local-first"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/RayenMnif/usagebeacon.git" },
+  "homepage": "https://github.com/RayenMnif/usagebeacon#readme",
+  "bugs": "https://github.com/RayenMnif/usagebeacon/issues",
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

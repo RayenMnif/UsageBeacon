@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>UsageBeacon</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 12 1 6.5v11zM12 12l11-5.5v11z' fill='%23f0a500' opacity='.45'/%3E%3Ccircle cx='12' cy='12' r='5' fill='%23f0a500'/%3E%3C/svg%3E">
+<link rel="preload" href="/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<aside id="side"></aside>
+<div class="frame">
+<header id="bar"><div id="title"></div><div id="filters"></div></header>
+<div id="strip"></div>
+<main id="main" tabindex="-1">
+<div class="page skeleton" role="status" aria-label="Loading your usage"><div class="block"><div class="kpis"><i></i><i></i><i></i><i></i><i></i></div><div class="tall"></div></div><div class="block three"><div></div><div></div><div></div></div></div>
+</main>
+</div>
+<div id="tip" role="status" hidden></div>
+<noscript>UsageBeacon needs JavaScript to draw the dashboard.</noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
