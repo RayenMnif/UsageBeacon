@@ -225,6 +225,8 @@ Agents with their own folder setting, such as `CLAUDE_CONFIG_DIR` or `CODEX_HOME
 You need Node.js 22.18 or newer to work on the code.
 
 ```sh
+git clone https://github.com/RayenMnif/usagebeacon.git
+cd usagebeacon
 npm install
 npm test              # type check, build and all tests
 npm run demo          # the dashboard with made-up data; add "-- --tui" for the terminal
